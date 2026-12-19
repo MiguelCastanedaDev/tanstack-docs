@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ExternalLink, Radio, Play } from 'lucide-react'
 import type { DocsHeading } from '#/lib/docs/types'
 
 export function DocsTableOfContents({ headings }: { headings: DocsHeading[] }) {
@@ -40,6 +41,34 @@ export function DocsTableOfContents({ headings }: { headings: DocsHeading[] }) {
           </a>
         ))}
       </nav>
+      <div className="toc-banners" aria-label="Recommended channels">
+        <a
+          className="toc-banner toc-banner-twitch"
+          href="https://www.twitch.tv/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span className="toc-banner-icon"><Radio size={15} /></span>
+          <span className="toc-banner-copy">
+            <small>Watch live</small>
+            <strong>Twitch channel</strong>
+          </span>
+          <ExternalLink className="toc-banner-arrow" size={12} />
+        </a>
+        <a
+          className="toc-banner toc-banner-youtube"
+          href="https://www.youtube.com/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <span className="toc-banner-icon"><Play size={15} /></span>
+          <span className="toc-banner-copy">
+            <small>Learn with videos</small>
+            <strong>YouTube channel</strong>
+          </span>
+          <ExternalLink className="toc-banner-arrow" size={12} />
+        </a>
+      </div>
     </aside>
   )
 }

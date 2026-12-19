@@ -34,7 +34,7 @@ export function DocsHeader({
         <button className="mobile-menu icon-button" type="button" onClick={onMenuClick} aria-label="Open navigation">
           <Menu size={19} />
         </button>
-        <Link to="/docs" className="brand-mark" aria-label="Northstar documentation home">
+        <Link to="/" className="brand-mark" aria-label="Northstar documentation home">
           <span className="brand-symbol"><BookOpen size={17} /></span>
           <span className="brand-name">northstar</span>
           <span className="brand-divider" />
