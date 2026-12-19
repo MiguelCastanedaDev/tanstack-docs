@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react'
+import type { DocsHeading } from '#/lib/docs/types'
+
+export function DocsTableOfContents({ headings }: { headings: DocsHeading[] }) {
+  const [activeId, setActiveId] = useState(headings[0]?.id ?? '')
+
+  useEffect(() => {
+    const elements = headings
+      .map(({ id }) => document.getElementById(id))
+      .filter((element): element is HTMLElement => element instanceof HTMLElement)
+    if (!elements.length) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((left, right) => left.boundingClientRect.top - right.boundingClientRect.top)
+        if (visible[0]?.target instanceof HTMLElement) setActiveId(visible[0].target.id)
+      },
+      { rootMargin: '-12% 0px -72% 0px' },
+    )
+    elements.forEach((element) => observer.observe(element))
+    return () => observer.disconnect()
+  }, [headings])
+
+  if (!headings.length) return null
+
+  return (
+    <aside className="toc" aria-label="On this page">
+      <p className="toc-title">On this page</p>
+      <nav>
+        {headings.map((heading) => (
+          <a
+            key={heading.id}
+            href={`#${heading.id}`}
+            className={`${heading.depth === 3 ? 'toc-nested ' : ''}${activeId === heading.id ? 'is-active' : ''}`}
+            aria-current={activeId === heading.id ? 'location' : undefined}
+          >
+            {heading.title}
+          </a>
+        ))}
+      </nav>
+    </aside>
+  )
+}
