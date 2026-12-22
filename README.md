@@ -69,3 +69,4 @@ Other supported directives are `details`, `cards`, `card`, and `api-request`. AP
 - `src/lib/docs`: server-side discovery, Markdown transformation, types, and search.
 - `src/components/docs`: reusable docs layout, navigation, search, renderer, and TOC.
 - `src/routes/docs.tsx` and `src/routes/docs/`: file-based docs routes.
+
