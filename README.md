@@ -9,6 +9,12 @@ npm install
 npm run dev
 ```
 
+For the AI and invoice features, add `OPENAI_API_KEY=your-key` and `FACTURAPI_SECRET_KEY=your-key` to `.dev.vars` before running locally. For deployment, create each secret with `npx wrangler secret put OPENAI_API_KEY` and `npx wrangler secret put FACTURAPI_SECRET_KEY`. Do not put API keys in `wrangler.jsonc`.
+
+The invoice chat automatically submits complete bodies only after the user clearly asks to create the invoice. The user can also ask the assistant to email a generated invoice or send it from the invoice card. The MVP accepts only Facturapi test keys (`sk_test_`). Since invoice actions are not authenticated, do not expose this flow publicly or use a live key.
+
+Chat threads use OpenAI Responses API Conversations to preserve AI context. The app saves the recent conversation index, transcript, and invoice display data in this browser's `localStorage` (up to 40 conversations); it is not shared across browsers or devices. Clearing browser storage removes the app's conversation list. Browser storage is not encrypted, so do not use this MVP for sensitive production data. Multi-device history requires server-side storage and user authentication.
+
 Build for production with `npm run build`. The project uses the Cloudflare Vite plugin and deploys with `npm run deploy` after Wrangler authentication.
 
 ## Add a page

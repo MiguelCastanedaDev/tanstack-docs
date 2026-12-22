@@ -13,7 +13,7 @@ function LandingPage() {
         </Link>
         <nav className="landing-nav" aria-label="Main navigation">
           <Link className="landing-nav-active" to="/">Home</Link>
-          <a href="#features">Platform</a>
+          <Link to="/ai">Platform</Link>
           <a href="#why-northstar">About</a>
           <Link to="/docs">Docs</Link>
         </nav>

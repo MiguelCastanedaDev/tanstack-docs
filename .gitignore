@@ -4,9 +4,12 @@ dist
 dist-ssr
 *.local
 .env
+.dev.vars
 .nitro
 .tanstack
 .wrangler
+wrangler.jsonc
+worker-configuration.d.ts
 .output
 .vinxi
 __unconfig*
