@@ -510,6 +510,148 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
 .invoice-result-raw summary:hover { color: var(--accent-strong); }
 .invoice-result-raw pre { max-height: 360px; overflow: auto; margin: 0; border-top: 1px solid var(--line); background: var(--code-bg); color: var(--ink); padding: 14px 15px; font-family: 'IBM Plex Mono', monospace; font-size: 10px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.invoice-table-page {
+  min-height: 100vh;
+  background: var(--page-muted);
+  padding: 48px 32px;
+}
+.invoice-table-card {
+  max-width: 1120px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(21 34 29 / 5%);
+}
+.invoice-table-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 20px 22px;
+}
+.invoice-table-header p {
+  margin: 0 0 4px;
+  color: var(--accent-strong);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.invoice-table-header h1 {
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: 20px;
+  font-weight: 650;
+}
+.invoice-table-count {
+  min-width: 31px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 31px;
+  text-align: center;
+}
+.invoice-table-scroll {
+  overflow-x: auto;
+}
+.invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+.invoice-table th {
+  background: var(--page-muted);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  padding: 11px 16px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.invoice-table td {
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  padding: 14px 16px;
+  vertical-align: middle;
+}
+.invoice-table tbody tr:first-child td {
+  border-top: 0;
+}
+.invoice-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--surface));
+}
+.invoice-customer {
+  min-width: 260px;
+  color: var(--ink-strong) !important;
+  font-weight: 550;
+}
+.invoice-folio,
+.invoice-total {
+  font-family: 'IBM Plex Mono', monospace;
+  white-space: nowrap;
+}
+.invoice-total {
+  color: var(--ink-strong) !important;
+  font-weight: 600;
+}
+.invoice-type-badge {
+  display: inline-grid;
+  min-width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--page-muted);
+  color: var(--ink-strong);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 650;
+}
+.invoice-status {
+  display: inline-flex;
+  border-radius: 999px;
+  background: var(--page-muted);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  padding: 5px 9px;
+  text-transform: capitalize;
+}
+.invoice-status.is-valid {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.invoice-status.is-cancelled,
+.invoice-status.is-canceled {
+  background: color-mix(in srgb, #d65b50 10%, var(--surface));
+  color: #b44138;
+}
+:root[data-theme='dark'] .invoice-status.is-cancelled,
+:root[data-theme='dark'] .invoice-status.is-canceled {
+  color: #f09b91;
+}
+.invoice-table-state {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 28px 22px;
+  text-align: center;
+}
+.invoice-table-state.is-error {
+  color: #b44138;
+}
+.invoice-view{
+  cursor: pointer;
+}
+:root[data-theme='dark'] .invoice-table-state.is-error {
+  color: #f09b91;
+}
+
 @media (max-width: 1024px) {
   .ai-page { grid-template-columns: minmax(0, 720px); gap: 22px; }
   .ai-history { position: static; max-height: none; overflow: visible; }

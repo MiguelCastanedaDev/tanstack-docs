@@ -14,6 +14,8 @@ import { Route as DocsRouteImport } from './routes/docs'
 import { Route as AiIndexRouteImport } from './routes/ai/index'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as InvoicesIndexRouteImport } from './routes/invoices/index'
+import { Route as ApiInvoicesIndexRouteImport } from './routes/api/invoices/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +42,16 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => DocsRoute,
 } as any)
+const InvoicesIndexRoute = InvoicesIndexRouteImport.update({
+  id: '/invoices/',
+  path: '/invoices/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInvoicesIndexRoute = ApiInvoicesIndexRouteImport.update({
+  id: '/api/invoices/',
+  path: '/api/invoices/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,12 +59,16 @@ export interface FileRoutesByFullPath {
   '/docs/$': typeof DocsSplatRoute
   '/ai/': typeof AiIndexRoute
   '/docs/': typeof DocsIndexRoute
+  '/invoices/': typeof InvoicesIndexRoute
+  '/api/invoices/': typeof ApiInvoicesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs/$': typeof DocsSplatRoute
   '/ai': typeof AiIndexRoute
   '/docs': typeof DocsIndexRoute
+  '/invoices': typeof InvoicesIndexRoute
+  '/api/invoices': typeof ApiInvoicesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -61,19 +77,38 @@ export interface FileRoutesById {
   '/docs/$': typeof DocsSplatRoute
   '/ai/': typeof AiIndexRoute
   '/docs/': typeof DocsIndexRoute
+  '/invoices/': typeof InvoicesIndexRoute
+  '/api/invoices/': typeof ApiInvoicesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/docs' | '/docs/$' | '/ai/' | '/docs/'
+  fullPaths:
+    | '/'
+    | '/docs'
+    | '/docs/$'
+    | '/ai/'
+    | '/docs/'
+    | '/invoices/'
+    | '/api/invoices/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/docs/$' | '/ai' | '/docs'
-  id: '__root__' | '/' | '/docs' | '/docs/$' | '/ai/' | '/docs/'
+  to: '/' | '/docs/$' | '/ai' | '/docs' | '/invoices' | '/api/invoices'
+  id:
+    | '__root__'
+    | '/'
+    | '/docs'
+    | '/docs/$'
+    | '/ai/'
+    | '/docs/'
+    | '/invoices/'
+    | '/api/invoices/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DocsRoute: typeof DocsRouteWithChildren
   AiIndexRoute: typeof AiIndexRoute
+  InvoicesIndexRoute: typeof InvoicesIndexRoute
+  ApiInvoicesIndexRoute: typeof ApiInvoicesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -113,6 +148,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof DocsRoute
     }
+    '/invoices/': {
+      id: '/invoices/'
+      path: '/invoices'
+      fullPath: '/invoices/'
+      preLoaderRoute: typeof InvoicesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/invoices/': {
+      id: '/api/invoices/'
+      path: '/api/invoices'
+      fullPath: '/api/invoices/'
+      preLoaderRoute: typeof ApiInvoicesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -132,6 +181,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DocsRoute: DocsRouteWithChildren,
   AiIndexRoute: AiIndexRoute,
+  InvoicesIndexRoute: InvoicesIndexRoute,
+  ApiInvoicesIndexRoute: ApiInvoicesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
