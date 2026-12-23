@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowUp, Bot, LoaderCircle, Plus, Sparkles } from 'lucide-react'
+import { ArrowUp, Bot, LoaderCircle, Plus, Sparkles, X } from 'lucide-react'
 import { generateAIResponse } from '@/features/ai/server'
 import {
   createFacturapiInvoice,
@@ -172,7 +173,8 @@ function getInvoiceConfirmation(result: unknown): string {
   return '**Factura de prueba creada en Facturapi.**'
 }
 
-export function AIChat() {
+export function AIChat({ embedded = false }: { embedded?: boolean }) {
+  const queryClient = useQueryClient()
   const [prompt, setPrompt] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [conversations, setConversations] = useState<StoredConversation[]>([])
@@ -184,6 +186,7 @@ export function AIChat() {
   const [historyError, setHistoryError] = useState('')
   const [historyReady, setHistoryReady] = useState(false)
   const [historyWritable, setHistoryWritable] = useState(false)
+  const [chatOpen, setChatOpen] = useState(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const loading = activity !== 'idle'
 
@@ -260,6 +263,7 @@ export function AIChat() {
 
   function startNewConversation() {
     if (loading || !historyReady) return
+    setChatOpen(true)
     setActiveConversationId(null)
     setMessages([])
     setPrompt('')
@@ -268,6 +272,7 @@ export function AIChat() {
 
   function openConversation(conversation: StoredConversation) {
     if (loading || !historyReady) return
+    setChatOpen(true)
     setActiveConversationId(conversation.id)
     setMessages(conversation.messages)
     setPrompt('')
@@ -340,6 +345,7 @@ export function AIChat() {
           const result = await createFacturapiInvoice({
             data: { body: invoiceBody },
           })
+          await queryClient.invalidateQueries({ queryKey: ['invoices'] })
           invoiceResult = result
           invoiceCreated = true
           assistantMessage += `\n\n${getInvoiceConfirmation(result)}`
@@ -429,7 +435,9 @@ export function AIChat() {
   }
 
   return (
-    <main className="ai-page">
+    <main className={embedded ? 'ai-page ai-page-embedded' : 'ai-page'}>
+      <div className={embedded ? 'ai-layout ai-layout-embedded' : 'ai-layout'}>
+      {!embedded && (
       <aside className="ai-history" aria-label="Historial de conversaciones">
         <div className="ai-history-header">
           <h2>Recientes</h2>
@@ -474,14 +482,36 @@ export function AIChat() {
         {historyError && (
           <p className="ai-history-error" role="alert">{historyError}</p>
         )}
+        {!chatOpen && (
+          <button
+            type="button"
+            className="ai-open-chat"
+            onClick={() => setChatOpen(true)}
+          >
+            Abrir chat
+            <ArrowUp size={14} />
+          </button>
+        )}
       </aside>
+      )}
 
-      <div className="ai-chat">
-        <header className="ai-intro">
-          <div className="ai-badge"><Sparkles size={14} /> Asistente Northstar</div>
+      <div className={embedded ? 'ai-chat-panel ai-chat-panel-embedded is-open' : `ai-chat-panel ${chatOpen ? 'is-open' : ''}`}>
+      <div className={embedded ? 'ai-chat ai-chat-embedded' : 'ai-chat'}>
+        {!embedded && <header className="ai-intro">
+          <div className="ai-intro-top">
+            <div className="ai-badge"><Sparkles size={14} /> Asistente Northstar</div>
+            <button
+              type="button"
+              className="ai-chat-close"
+              onClick={() => setChatOpen(false)}
+              aria-label="Cerrar chat"
+            >
+              <X size={17} />
+            </button>
+          </div>
           <h1>Preparemos tu factura</h1>
           <p>Al pedir la creación y completar los datos, enviaré la factura automáticamente a Facturapi en modo de prueba.</p>
-        </header>
+        </header>}
 
         {messages.length > 0 && (
           <section className="ai-messages" aria-label="Conversación" aria-live="polite">
@@ -524,9 +554,9 @@ export function AIChat() {
         )}
 
         <form className="ai-composer" onSubmit={handleSubmit}>
-          <label className="ai-sr-only" htmlFor="ai-prompt">Escribe tu mensaje</label>
+          <label className="ai-sr-only" htmlFor={embedded ? 'ai-embedded-prompt' : 'ai-prompt'}>Escribe tu mensaje</label>
           <textarea
-            id="ai-prompt"
+            id={embedded ? 'ai-embedded-prompt' : 'ai-prompt'}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
             placeholder="Escribe tu mensaje..."
@@ -577,7 +607,9 @@ export function AIChat() {
           </div>
         )}
 
-        <p className="ai-disclaimer">Las respuestas de IA pueden contener errores. Verifica la información importante.</p>
+        {!embedded && <p className="ai-disclaimer">Las respuestas de IA pueden contener errores. Verifica la información importante.</p>}
+      </div>
+      </div>
       </div>
     </main>
   )

@@ -1,6 +1,20 @@
-import { useInvoicesQuery } from "../queries/invoices.queries";
+import { useEffect, useState } from "react";
+import { useInvoiceByIdQuery, useInvoicesQuery } from "../queries/invoices.queries";
 import type { FacturapiInvoicesResponse } from "../types/invoices.types";
-import { ChevronRight } from "lucide-react"
+import {
+    Building2,
+    CalendarDays,
+    ChevronRight,
+    Copy,
+    CreditCard,
+    ExternalLink,
+    FileText,
+    Hash,
+    Package,
+    Sparkles,
+    X,
+} from "lucide-react"
+import { AIChat } from "@/features/ai/components/AIChat";
 
 function convertDateToLocal(dateString: string): string {
     const date = new Date(dateString);
@@ -57,12 +71,71 @@ function getInvoiceType(invoiceType: string): string {
             return 'Complemento de Pago';
         default:
             return invoiceType;
-    }   
+    }
 }
 
+function formatInvoiceDate(dateString?: string): string {
+    if (!dateString) return '-';
+    const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return '-';
+
+    return new Intl.DateTimeFormat('es-MX', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    }).format(date);
+}
+
+function getPaymentForm(paymentForm?: string): string {
+    const forms: Record<string, string> = {
+        '99': 'Por definir',
+        '03': 'Transferencia electrónica',
+        '01': 'Efectivo',
+        '04': 'Tarjeta de crédito',
+        '28': 'Tarjeta de débito',
+    };
+    return paymentForm ? (forms[paymentForm] ?? paymentForm) : '-';
+}
+
+
 export default function FacturapiInvoicesTable() {
+    const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>("");
+    const [copied, setCopied] = useState(false);
+    const [aiOpen, setAiOpen] = useState(true);
+
     const { data: invoices, isLoading, isError } = useInvoicesQuery()
     const invoicesResponse = invoices as FacturapiInvoicesResponse
+
+    const {
+        data: selectedInvoice,
+        isLoading: isLoadingInvoice,
+        isError: isInvoiceError,
+    } = useInvoiceByIdQuery(selectedInvoiceId);
+
+    function handleViewInvoice(invoiceId: string) {
+        setSelectedInvoiceId(invoiceId);
+        setCopied(false);
+    }
+
+    function closeInvoice() {
+        setSelectedInvoiceId("");
+        setCopied(false);
+    }
+
+    async function copyValue(value?: string) {
+        if (!value) return;
+        await navigator.clipboard.writeText(value);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1600);
+    }
+
+    useEffect(() => {
+        function handleKeyDown(event: KeyboardEvent) {
+            if (event.key === "Escape") closeInvoice();
+        }
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, []);
+
 
     if (isLoading) {
         return (
@@ -82,13 +155,26 @@ export default function FacturapiInvoicesTable() {
 
     return (
         <main className="invoice-table-page">
+            <div className="invoice-layout">
             <section className="invoice-table-card" aria-label="Facturas">
                 <header className="invoice-table-header">
                     <div>
                         <p>Facturación</p>
                         <h1>Facturas</h1>
                     </div>
-                    <span className="invoice-table-count">{invoicesResponse.data.length}</span>
+                    <div className="invoice-table-header-actions">
+                        <button
+                            type="button"
+                            className={`invoice-ai-toggle ${aiOpen ? "is-open" : ""}`}
+                            onClick={() => setAiOpen((open) => !open)}
+                            aria-expanded={aiOpen}
+                            aria-label={aiOpen ? "Cerrar asistente" : "Abrir asistente"}
+                        >
+                            <Sparkles size={15} />
+                            {aiOpen ? "Cerrar IA" : "Abrir IA"}
+                        </button>
+                        <span className="invoice-table-count">{invoicesResponse.data.length}</span>
+                    </div>
                 </header>
 
                 {invoicesResponse.data.length === 0 ? (
@@ -110,7 +196,10 @@ export default function FacturapiInvoicesTable() {
                             <tbody>
                                 {invoicesResponse.data.map((invoice, index) => {
                                     return (
-                                        <tr key={invoice.id || `invoice-${index}`}>
+                                        <tr
+                                            key={invoice.id || `invoice-${index}`}
+                                            className={selectedInvoiceId === invoice.id ? "is-selected" : ""}
+                                        >
 
                                             <td className="invoice-type">{invoice.type}</td>
                                             <td className="invoice-customer">{invoice.customer.legal_name}</td>
@@ -118,14 +207,21 @@ export default function FacturapiInvoicesTable() {
                                             <td className="invoice-date">{convertDateToLocal(invoice.date)}</td>
                                             <td className="invoice-total">
                                                 {convertTotalToLocal(getInvoiceTotal(invoice))}
-                                            </td>                                            <td className="invoice-status">
+                                            </td>
+                                            <td className="invoice-status">
                                                 <span className={`invoice-status is-${invoice.status.toLowerCase()}`}>
                                                     {convertStatusToLocal(invoice.status)}
                                                 </span>
                                             </td>
 
                                             <td className="invoice-view">
-                                                <ChevronRight size={20} />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleViewInvoice(invoice.id || '')}
+                                                    aria-label={`Ver factura ${invoice.series ?? ''}${invoice.folio_number ?? ''}`}
+                                                >
+                                                    <ChevronRight size={20} />
+                                                </button>
                                             </td>
 
                                         </tr>
@@ -136,6 +232,147 @@ export default function FacturapiInvoicesTable() {
                     </div>
                 )}
             </section>
+
+            <div
+                className={`invoice-drawer-backdrop ${selectedInvoiceId ? "is-open" : ""}`}
+                aria-hidden={!selectedInvoiceId}
+            >
+                <aside
+                    className="invoice-drawer"
+                    role="dialog"
+                    aria-label="Detalle de factura"
+                >
+                    <header className="invoice-drawer-header">
+                        <div className="invoice-drawer-heading">
+                            <span className="invoice-drawer-icon"><FileText size={19} /></span>
+                            <div>
+                                <p>Detalle de factura</p>
+                                <h2>{selectedInvoice?.series ?? ''}{selectedInvoice?.folio_number ? `-${selectedInvoice.folio_number}` : ''}</h2>
+                            </div>
+                        </div>
+                        <button type="button" className="invoice-drawer-close" onClick={closeInvoice} aria-label="Cerrar panel">
+                            <X size={19} />
+                        </button>
+                    </header>
+
+                    <div className="invoice-drawer-scroll">
+                        {isLoadingInvoice && (
+                            <div className="invoice-drawer-loading">
+                                <span />
+                                Cargando factura...
+                            </div>
+                        )}
+                        {isInvoiceError && (
+                            <div className="invoice-drawer-error">No se pudo cargar la información de la factura.</div>
+                        )}
+                        {selectedInvoice != null && (
+                            <div className="invoice-drawer-content">
+                                <section className="invoice-drawer-summary">
+                                    <div>
+                                        <span>Total</span>
+                                        <strong>{convertTotalToLocal(selectedInvoice.total)}</strong>
+                                    </div>
+                                    <span className={`invoice-status is-${selectedInvoice.status?.toLowerCase()}`}>
+                                        {convertStatusToLocal(selectedInvoice.status)}
+                                    </span>
+                                </section>
+
+                                <section className="invoice-drawer-section">
+                                    <h3>Información general</h3>
+                                    <dl className="invoice-drawer-grid">
+                                        <div>
+                                            <dt><Hash /> Folio fiscal</dt>
+                                            <dd className="invoice-copy-row">
+                                                <span>{selectedInvoice.uuid ?? '-'}</span>
+                                                <button type="button" onClick={() => copyValue(selectedInvoice.uuid)} aria-label="Copiar folio fiscal">
+                                                    {copied ? <span className="invoice-copy-label">Copiado</span> : <Copy size={14} />}
+                                                </button>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt><CalendarDays /> Fecha</dt>
+                                            <dd>{formatInvoiceDate(selectedInvoice.date ?? selectedInvoice.created_at)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt><Building2 /> Emisor</dt>
+                                            <dd>
+                                                {selectedInvoice.issuer_info?.legal_name ?? '-'}
+                                                {selectedInvoice.issuer_info?.tax_id && <small>{selectedInvoice.issuer_info.tax_id}</small>}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt><Building2 /> Receptor</dt>
+                                            <dd>
+                                                {selectedInvoice.customer?.legal_name ?? '-'}
+                                                {selectedInvoice.customer?.tax_id && <small>{selectedInvoice.customer.tax_id}</small>}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt><CreditCard /> Forma de pago</dt>
+                                            <dd>{getPaymentForm(selectedInvoice.payment_form)}</dd>
+                                        </div>
+                                        <div>
+                                            <dt><CreditCard /> Método de pago</dt>
+                                            <dd>{selectedInvoice.payment_method ?? '-'}</dd>
+                                        </div>
+                                    </dl>
+                                </section>
+
+                                {Array.isArray(selectedInvoice.items) && selectedInvoice.items.length > 0 && (
+                                    <section className="invoice-drawer-section">
+                                        <h3>Conceptos</h3>
+                                        <div className="invoice-drawer-items">
+                                            {selectedInvoice.items.map((item: any, index: number) => (
+                                                <article className="invoice-drawer-item" key={`${item.product?.product_key ?? 'item'}-${index}`}>
+                                                    <span className="invoice-item-icon"><Package size={16} /></span>
+                                                    <div>
+                                                        <strong>{item.product?.description ?? `Concepto ${index + 1}`}</strong>
+                                                        <small>
+                                                            {item.quantity ?? 1} × {item.product?.unit_name ?? 'Unidad'}
+                                                            {item.product?.product_key ? ` · ${item.product.product_key}` : ''}
+                                                        </small>
+                                                    </div>
+                                                    <b>{convertTotalToLocal(item.product?.price ?? 0)}</b>
+                                                </article>
+                                            ))}
+                                        </div>
+                                    </section>
+                                )}
+
+                                {selectedInvoice.verification_url && (
+                                    <a
+                                        className="invoice-drawer-link"
+                                        href={selectedInvoice.verification_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        Verificar CFDI en el SAT
+                                        <ExternalLink size={15} />
+                                    </a>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </aside>
+            </div>
+            <aside className={`invoice-ai-panel ${aiOpen ? "is-open" : ""}`} aria-label="Asistente IA">
+                <header className="invoice-ai-panel-header">
+                    <div>
+                        <span><Sparkles size={15} /></span>
+                        <div>
+                            <p>Asistente</p>
+                            <h2>Northstar AI</h2>
+                        </div>
+                    </div>
+                    <button type="button" onClick={() => setAiOpen(false)} aria-label="Cerrar asistente">
+                        <X size={17} />
+                    </button>
+                </header>
+                <div className="invoice-ai-panel-scroll">
+                    <AIChat embedded />
+                </div>
+            </aside>
+            </div>
         </main>
     )
 }
