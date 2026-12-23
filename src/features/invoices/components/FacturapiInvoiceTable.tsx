@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
-import { useInvoiceByIdQuery, useInvoicesQuery } from "../queries/invoices.queries";
-import type { FacturapiInvoicesResponse } from "../types/invoices.types";
+import {
+    useInvoiceByIdQuery,
+    useInvoicesQuery,
+    useRelatedInvoicesQueries,
+} from "../queries/invoices.queries";
+import type {
+    FacturapiInvoiceDetails,
+    FacturapiInvoicesResponse,
+} from "../types/invoices.types";
 import {
     Building2,
     CalendarDays,
@@ -54,7 +61,7 @@ function convertTotalToLocal(total: number): string {
     }).format(total);
 }
 
-function getInvoiceTotal(invoice: any): number {
+function getInvoiceTotal(invoice: FacturapiInvoiceDetails): number {
     const paymentAmounts = invoice.complements
         ?.flatMap((complement: any) => complement.data ?? [])
         .flatMap((payment: any) => payment.related_documents ?? [])
@@ -63,6 +70,22 @@ function getInvoiceTotal(invoice: any): number {
     return paymentAmounts && paymentAmounts > 0
         ? paymentAmounts
         : invoice.total;
+}
+
+function getRelatedInvoiceUuids(invoice: FacturapiInvoiceDetails): string[] {
+    const uuids: string[] = [];
+
+    for (const complement of invoice.complements ?? []) {
+        for (const payment of complement.data ?? []) {
+            for (const document of payment.related_documents ?? []) {
+                if (typeof document.uuid === 'string' && document.uuid.trim()) {
+                    uuids.push(document.uuid);
+                }
+            }
+        }
+    }
+
+    return [...new Set(uuids)];
 }
 
 function getInvoiceType(invoiceType: string): string {
@@ -76,6 +99,41 @@ function getInvoiceType(invoiceType: string): string {
         default:
             return invoiceType;
     }
+}
+
+function getPpdBadgeStatus(
+    invoice: Pick<FacturapiInvoiceDetails, 'payment_status' | 'received_payment_ids'>,
+) {
+    const hasReceivedPayments =
+        Array.isArray(invoice.received_payment_ids) &&
+        invoice.received_payment_ids.length > 0;
+    const paymentStatus = invoice.payment_status?.toLowerCase();
+
+    if (!hasReceivedPayments) {
+        return {
+            className: 'is-no-payments',
+            label: 'PPD sin complementos de pago recibidos',
+        };
+    }
+
+    if (paymentStatus === 'unpaid') {
+        return {
+            className: 'is-unpaid',
+            label: 'PPD con pago pendiente',
+        };
+    }
+
+    if (paymentStatus === 'paid') {
+        return {
+            className: 'is-paid',
+            label: 'PPD pagada',
+        };
+    }
+
+    return {
+        className: 'is-no-payments',
+        label: `PPD, estatus de pago: ${invoice.payment_status ?? 'desconocido'}`,
+    };
 }
 
 function formatInvoiceDate(dateString?: string): string {
@@ -120,6 +178,10 @@ export default function FacturapiInvoicesTable() {
         isLoading: isLoadingInvoice,
         isError: isInvoiceError,
     } = useInvoiceByIdQuery(selectedInvoiceId);
+    const relatedInvoiceUuids = selectedInvoice?.type === 'P'
+        ? getRelatedInvoiceUuids(selectedInvoice)
+        : [];
+    const relatedInvoiceQueries = useRelatedInvoicesQueries(relatedInvoiceUuids);
 
     function handleViewInvoice(invoiceId: string) {
         setSelectedInvoiceId(invoiceId);
@@ -233,13 +295,27 @@ export default function FacturapiInvoicesTable() {
                             <tbody>
                                 {invoicesResponse.data.map((invoice, index) => {
                                     const rowEmailFeedback = emailFeedback?.invoiceId === invoice.id ? emailFeedback : null;
+                                    const ppdStatus = ['I', 'E'].includes(invoice.type) && invoice.payment_method?.toUpperCase() === 'PPD'
+                                        ? getPpdBadgeStatus(invoice)
+                                        : null;
                                     return (
                                         <tr
                                             key={invoice.id || `invoice-${index}`}
                                             className={selectedInvoiceId === invoice.id ? "is-selected" : ""}
                                         >
 
-                                            <td className="invoice-type">{invoice.type}</td>
+                                            <td className="invoice-type">
+                                                <span className="invoice-type-badge">{invoice.type}</span>
+                                                {ppdStatus && (
+                                                    <span
+                                                        className={`invoice-ppd-badge ${ppdStatus.className}`}
+                                                        aria-label={ppdStatus.label}
+                                                        title={ppdStatus.label}
+                                                    >
+                                                        PPD
+                                                    </span>
+                                                )}
+                                            </td>
                                             <td className="invoice-customer">{invoice.customer.legal_name}</td>
                                             <td className="invoice-folio">{getInvoiceType(invoice.type)} {invoice.series}{invoice.folio_number}</td>
                                             <td className="invoice-date">{convertDateToLocal(invoice.date)}</td>
@@ -330,7 +406,13 @@ export default function FacturapiInvoicesTable() {
                                 <section className="invoice-drawer-summary">
                                     <div>
                                         <span>Total</span>
-                                        <strong>{convertTotalToLocal(selectedInvoice.total)}</strong>
+                                        <strong>
+                                            {convertTotalToLocal(
+                                                selectedInvoice.type === 'P'
+                                                    ? getInvoiceTotal(selectedInvoice)
+                                                    : selectedInvoice.total,
+                                            )}
+                                        </strong>
                                     </div>
                                     <span className={`invoice-status is-${selectedInvoice.status?.toLowerCase()}`}>
                                         {convertStatusToLocal(selectedInvoice.status)}
@@ -377,6 +459,56 @@ export default function FacturapiInvoicesTable() {
                                         </div>
                                     </dl>
                                 </section>
+
+                                {selectedInvoice.type === 'P' && (
+                                    <section className="invoice-drawer-section">
+                                        <h3>Facturas relacionadas</h3>
+                                        {relatedInvoiceUuids.length === 0 ? (
+                                            <p>No se encontraron facturas relacionadas.</p>
+                                        ) : relatedInvoiceUuids.map((uuid, index) => {
+                                            const relatedInvoiceQuery = relatedInvoiceQueries[index];
+                                            const relatedInvoice = relatedInvoiceQuery.data;
+                                            return (
+                                                <dl className="invoice-drawer-grid" key={uuid}>
+                                                    <div>
+                                                        <dt>UUID de factura</dt>
+                                                        <dd>{uuid}</dd>
+                                                    </div>
+                                                    {relatedInvoiceQuery.isLoading && (
+                                                        <div><dt>Detalle</dt><dd>Cargando factura relacionada...</dd></div>
+                                                    )}
+                                                    {relatedInvoiceQuery.isError && (
+                                                        <div><dt>Detalle</dt><dd>No se pudo cargar la factura relacionada.</dd></div>
+                                                    )}
+                                                    {relatedInvoice && (
+                                                        <>
+                                                            <div>
+                                                                <dt>Serie/Folio</dt>
+                                                                <dd>{relatedInvoice.series ?? ''}{relatedInvoice.folio_number ? `-${relatedInvoice.folio_number}` : '-'}</dd>
+                                                            </div>
+                                                            <div>
+                                                                <dt>Fecha</dt>
+                                                                <dd>{formatInvoiceDate(relatedInvoice.date ?? relatedInvoice.created_at)}</dd>
+                                                            </div>
+                                                            <div>
+                                                                <dt>Cliente</dt>
+                                                                <dd>{relatedInvoice.customer?.legal_name ?? '-'}</dd>
+                                                            </div>
+                                                            <div>
+                                                                <dt>Total</dt>
+                                                                <dd>{convertTotalToLocal(relatedInvoice.total)}</dd>
+                                                            </div>
+                                                            <div>
+                                                                <dt>Estatus</dt>
+                                                                <dd>{convertStatusToLocal(relatedInvoice.status)}</dd>
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </dl>
+                                            );
+                                        })}
+                                    </section>
+                                )}
 
                                 {Array.isArray(selectedInvoice.items) && selectedInvoice.items.length > 0 && (
                                     <section className="invoice-drawer-section">

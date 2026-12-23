@@ -736,6 +736,42 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
   font-size: 11px;
   font-weight: 650;
 }
+.invoice-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.invoice-ppd-badge {
+  display: inline-flex;
+  min-height: 20px;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 4px 7px;
+}
+.invoice-ppd-badge.is-no-payments {
+  background: var(--page-muted);
+  color: var(--muted);
+}
+.invoice-ppd-badge.is-unpaid {
+  background: #fff3df;
+  color: #a85c00;
+}
+.invoice-ppd-badge.is-paid {
+  background: #e6f6ed;
+  color: #08744b;
+}
+:root[data-theme='dark'] .invoice-ppd-badge.is-unpaid {
+  background: color-mix(in srgb, #f0a000 18%, var(--surface));
+  color: #ffd08a;
+}
+:root[data-theme='dark'] .invoice-ppd-badge.is-paid {
+  background: color-mix(in srgb, #14966d 18%, var(--surface));
+  color: #8fe0b8;
+}
 .invoice-status {
   display: inline-flex;
   border-radius: 999px;
