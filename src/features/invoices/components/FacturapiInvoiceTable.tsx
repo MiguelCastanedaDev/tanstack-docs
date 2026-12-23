@@ -4,17 +4,21 @@ import type { FacturapiInvoicesResponse } from "../types/invoices.types";
 import {
     Building2,
     CalendarDays,
+    Check,
     ChevronRight,
     Copy,
     CreditCard,
     ExternalLink,
     FileText,
     Hash,
+    LoaderCircle,
+    Mail,
     Package,
     Sparkles,
     X,
 } from "lucide-react"
 import { AIChat } from "@/features/ai/components/AIChat";
+import { sendFacturapiInvoiceEmail } from "@/features/invoices/server";
 
 function convertDateToLocal(dateString: string): string {
     const date = new Date(dateString);
@@ -101,6 +105,12 @@ export default function FacturapiInvoicesTable() {
     const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>("");
     const [copied, setCopied] = useState(false);
     const [aiOpen, setAiOpen] = useState(true);
+    const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
+    const [emailFeedback, setEmailFeedback] = useState<{
+        invoiceId: string;
+        kind: "success" | "error";
+        message: string;
+    } | null>(null);
 
     const { data: invoices, isLoading, isError } = useInvoicesQuery()
     const invoicesResponse = invoices as FacturapiInvoicesResponse
@@ -126,6 +136,32 @@ export default function FacturapiInvoicesTable() {
         await navigator.clipboard.writeText(value);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1600);
+    }
+
+    async function sendInvoiceEmail(invoiceId: string) {
+        if (!invoiceId || sendingInvoiceId) return;
+
+        setSendingInvoiceId(invoiceId);
+        setEmailFeedback(null);
+        try {
+            await sendFacturapiInvoiceEmail({
+                data: { invoiceId },
+            });
+            setEmailFeedback({
+                invoiceId,
+                kind: "success",
+                message: "Factura enviada al correo registrado del cliente.",
+            });
+        } catch (error) {
+            console.error(error);
+            setEmailFeedback({
+                invoiceId,
+                kind: "error",
+                message: error instanceof Error ? error.message : "No se pudo enviar la factura.",
+            });
+        } finally {
+            setSendingInvoiceId(null);
+        }
     }
 
     useEffect(() => {
@@ -191,10 +227,12 @@ export default function FacturapiInvoicesTable() {
                                     <th scope="col">Importe</th>
                                     <th scope="col">Estatus</th>
                                     <th scope="col">Ver</th>
+                                    <th scope="col">Enviar</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {invoicesResponse.data.map((invoice, index) => {
+                                    const rowEmailFeedback = emailFeedback?.invoiceId === invoice.id ? emailFeedback : null;
                                     return (
                                         <tr
                                             key={invoice.id || `invoice-${index}`}
@@ -222,6 +260,28 @@ export default function FacturapiInvoicesTable() {
                                                 >
                                                     <ChevronRight size={20} />
                                                 </button>
+                                            </td>
+                                            <td className="invoice-send-cell">
+                                                <button
+                                                    type="button"
+                                                    className="invoice-send-button"
+                                                    onClick={() => invoice.id && void sendInvoiceEmail(invoice.id)}
+                                                    disabled={!invoice.id || sendingInvoiceId !== null}
+                                                >
+                                                    {sendingInvoiceId === invoice.id
+                                                        ? <LoaderCircle size={14} className="ai-spinner" />
+                                                        : <Mail size={14} />}
+                                                    Enviar
+                                                </button>
+                                                {rowEmailFeedback && (
+                                                    <p
+                                                        className={`invoice-send-feedback is-${rowEmailFeedback.kind}`}
+                                                        role={rowEmailFeedback.kind === "error" ? "alert" : "status"}
+                                                    >
+                                                        {rowEmailFeedback.kind === "success" && <Check size={12} />}
+                                                        {rowEmailFeedback.message}
+                                                    </p>
+                                                )}
                                             </td>
 
                                         </tr>

@@ -102,21 +102,22 @@ export const createFacturapiInvoice = createServerFn({
 export const sendFacturapiInvoiceEmail = createServerFn({
   method: 'POST',
 })
-  .validator((data: { invoiceId: string; email: string }) => {
+  .validator((data: { invoiceId: string; email?: string }) => {
     if (
       !data ||
       typeof data.invoiceId !== 'string' ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(data.invoiceId.trim()) ||
-      typeof data.email !== 'string' ||
-      data.email.trim().length > 254 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())
+      (data.email !== undefined &&
+        (typeof data.email !== 'string' ||
+          data.email.trim().length > 254 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())))
     ) {
       throw new Error('El ID de factura o el correo electrónico no son válidos.')
     }
 
     return {
       invoiceId: data.invoiceId.trim(),
-      email: data.email.trim(),
+      ...(data.email !== undefined ? { email: data.email.trim() } : {}),
     }
   })
   .handler(async ({ data }) => {
@@ -125,7 +126,7 @@ export const sendFacturapiInvoiceEmail = createServerFn({
       {
         method: 'POST',
         headers: getFacturapiHeaders(),
-        body: JSON.stringify({ email: data.email }),
+        ...(data.email ? { body: JSON.stringify({ email: data.email }) } : {}),
       },
     )
 

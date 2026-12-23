@@ -794,6 +794,53 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
   color: var(--accent-strong);
   transform: translateX(2px);
 }
+.invoice-send-cell {
+  min-width: 175px;
+}
+.invoice-send-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  padding: 0 9px;
+  transition: 160ms ease;
+}
+.invoice-send-button:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+.invoice-send-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+.invoice-send-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 210px;
+  margin: 5px 0 0;
+  font-size: 9px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.invoice-send-feedback.is-success {
+  color: var(--accent-strong);
+}
+.invoice-send-feedback.is-error {
+  color: #b44138;
+}
+:root[data-theme='dark'] .invoice-send-feedback.is-error {
+  color: #f09b91;
+}
 
 .invoice-ai-panel {
   position: relative;
