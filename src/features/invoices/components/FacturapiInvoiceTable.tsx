@@ -1,15 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
+    useCancelInvoiceMutation,
     useInvoiceByIdQuery,
     useInvoicesQuery,
     useRelatedInvoicesQueries,
 } from "../queries/invoices.queries";
+import type { InvoiceCancellationMotive } from "../queries/invoices.queries";
 import type {
     FacturapiInvoiceDetails,
     FacturapiInvoicesResponse,
 } from "../types/invoices.types";
 import {
     Building2,
+    Ban,
     CalendarDays,
     Check,
     ChevronRight,
@@ -22,6 +25,7 @@ import {
     Mail,
     Package,
     Sparkles,
+    Trash2,
     X,
 } from "lucide-react"
 import { AIChat } from "@/features/ai/components/AIChat";
@@ -47,6 +51,8 @@ function convertStatusToLocal(status: string): string {
             return 'Pendiente';
         case 'valid':
             return 'Válida';
+        case 'canceled':
+            return 'Cancelada';
         case 'draft':
             return 'Borrador';
         default:
@@ -136,6 +142,18 @@ function getPpdBadgeStatus(
     };
 }
 
+function parseCancellationMotive(value: string): InvoiceCancellationMotive | "" {
+    switch (value) {
+        case "01":
+        case "02":
+        case "03":
+        case "04":
+            return value;
+        default:
+            return "";
+    }
+}
+
 function formatInvoiceDate(dateString?: string): string {
     if (!dateString) return '-';
     const date = new Date(dateString);
@@ -164,6 +182,12 @@ export default function FacturapiInvoicesTable() {
     const [copied, setCopied] = useState(false);
     const [aiOpen, setAiOpen] = useState(true);
     const [sendingInvoiceId, setSendingInvoiceId] = useState<string | null>(null);
+    const [cancelFormOpen, setCancelFormOpen] = useState(false);
+    const [cancelMotive, setCancelMotive] = useState<InvoiceCancellationMotive | "">("");
+    const [substitutionId, setSubstitutionId] = useState("");
+    const [cancelError, setCancelError] = useState<string | null>(null);
+    const [invoiceActionFeedback, setInvoiceActionFeedback] = useState<string | null>(null);
+    const cancelInvoiceMutation = useCancelInvoiceMutation();
     const [emailFeedback, setEmailFeedback] = useState<{
         invoiceId: string;
         kind: "success" | "error";
@@ -182,15 +206,72 @@ export default function FacturapiInvoicesTable() {
         ? getRelatedInvoiceUuids(selectedInvoice)
         : [];
     const relatedInvoiceQueries = useRelatedInvoicesQueries(relatedInvoiceUuids);
+    const substitutionInvoices = (invoicesResponse?.data ?? []).filter(
+        (invoice) => Boolean(invoice.id) && invoice.id !== selectedInvoice?.id,
+    );
+    const substitutionRequired = cancelMotive === "01" || cancelMotive === "04";
 
     function handleViewInvoice(invoiceId: string) {
         setSelectedInvoiceId(invoiceId);
         setCopied(false);
+        setCancelFormOpen(false);
+        setCancelMotive("");
+        setSubstitutionId("");
+        setCancelError(null);
+        setInvoiceActionFeedback(null);
     }
 
     function closeInvoice() {
         setSelectedInvoiceId("");
         setCopied(false);
+        setCancelFormOpen(false);
+        setCancelMotive("");
+        setSubstitutionId("");
+        setCancelError(null);
+    }
+
+    async function handleCancelInvoice(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!selectedInvoice?.id || cancelInvoiceMutation.isPending) return;
+
+        const isDraft = selectedInvoice.status.toLowerCase() === "draft";
+        const needsSubstitution = cancelMotive === "01" || cancelMotive === "04";
+        setCancelError(null);
+
+        try {
+            if (isDraft) {
+                await cancelInvoiceMutation.mutateAsync({
+                    invoiceId: selectedInvoice.id,
+                });
+            } else {
+                if (!cancelMotive) {
+                    setCancelError("Selecciona el motivo de cancelación.");
+                    return;
+                }
+                if (needsSubstitution && !substitutionId.trim()) {
+                    setCancelError("Ingresa el ID o UUID de la factura sustituta.");
+                    return;
+                }
+
+                await cancelInvoiceMutation.mutateAsync({
+                    invoiceId: selectedInvoice.id,
+                    motive: cancelMotive,
+                    ...(needsSubstitution
+                        ? { substitution: substitutionId.trim() }
+                        : {}),
+                });
+            }
+
+            setInvoiceActionFeedback(
+                isDraft ? "Borrador eliminado correctamente." : "Factura cancelada correctamente.",
+            );
+            closeInvoice();
+        } catch (error) {
+            console.error(error);
+            setCancelError(
+                error instanceof Error ? error.message : "No se pudo cancelar la factura.",
+            );
+        }
     }
 
     async function copyValue(value?: string) {
@@ -274,6 +355,12 @@ export default function FacturapiInvoicesTable() {
                         <span className="invoice-table-count">{invoicesResponse.data.length}</span>
                     </div>
                 </header>
+
+                {invoiceActionFeedback && (
+                    <p className="invoice-action-feedback" role="status">
+                        {invoiceActionFeedback}
+                    </p>
+                )}
 
                 {invoicesResponse.data.length === 0 ? (
                     <div className="invoice-table-state">No hay facturas disponibles</div>
@@ -419,6 +506,133 @@ export default function FacturapiInvoicesTable() {
                                     </span>
                                 </section>
 
+                                {selectedInvoice.id && !['canceled', 'cancelled'].includes(selectedInvoice.status.toLowerCase()) && (
+                                    <section className="invoice-cancel-section">
+                                        {!cancelFormOpen ? (
+                                            <button
+                                                type="button"
+                                                className="invoice-cancel-trigger"
+                                                onClick={() => {
+                                                    setCancelMotive("");
+                                                    setSubstitutionId("");
+                                                    setCancelError(null);
+                                                    setCancelFormOpen(true);
+                                                }}
+                                            >
+                                                {selectedInvoice.status.toLowerCase() === "draft"
+                                                    ? <Trash2 size={15} />
+                                                    : <Ban size={15} />}
+                                                {selectedInvoice.status.toLowerCase() === "draft"
+                                                    ? "Eliminar borrador"
+                                                    : "Cancelar factura"}
+                                            </button>
+                                        ) : (
+                                            <form className="invoice-cancel-form" onSubmit={handleCancelInvoice}>
+                                                <h3>
+                                                    {selectedInvoice.status.toLowerCase() === "draft"
+                                                        ? "Eliminar borrador"
+                                                        : "Cancelar factura"}
+                                                </h3>
+                                                <p>
+                                                    {selectedInvoice.status.toLowerCase() === "draft"
+                                                        ? "Esta acción eliminará el borrador y no requiere motivo."
+                                                        : "Selecciona el motivo de cancelación. Esta acción no se puede deshacer."}
+                                                </p>
+
+                                                {selectedInvoice.status.toLowerCase() !== "draft" && (
+                                                    <>
+                                                        <label htmlFor="invoice-cancel-motive">Motivo</label>
+                                                        <select
+                                                            id="invoice-cancel-motive"
+                                                            required
+                                                            value={cancelMotive}
+                                                            onChange={(event) => {
+                                                                setCancelMotive(parseCancellationMotive(event.target.value));
+                                                                setCancelError(null);
+                                                            }}
+                                                        >
+                                                            <option value="">Selecciona un motivo</option>
+                                                            <option value="01">01 · Comprobante emitido con errores con relación</option>
+                                                            <option value="02">02 · Comprobante emitido con errores sin relación</option>
+                                                            <option value="03">03 · No se llevó a cabo la operación</option>
+                                                            <option value="04">04 · Operación nominativa relacionada en factura global</option>
+                                                        </select>
+
+                                                        {(cancelMotive === "01" || cancelMotive === "04") && (
+                                                            <>
+                                                                <label htmlFor="invoice-cancel-substitution">
+                                                                    Factura sustituta
+                                                                </label>
+                                                                <select
+                                                                    id="invoice-cancel-substitution"
+                                                                    required
+                                                                    value={substitutionId}
+                                                                    onChange={(event) => {
+                                                                        setSubstitutionId(event.target.value);
+                                                                        setCancelError(null);
+                                                                    }}
+                                                                    disabled={substitutionInvoices.length === 0}
+                                                                >
+                                                                    <option value="">Selecciona una factura</option>
+                                                                    {substitutionInvoices.map((invoice) => (
+                                                                        <option key={invoice.id} value={invoice.id}>
+                                                                            {getInvoiceType(invoice.type)} {invoice.series ?? ""}
+                                                                            {invoice.folio_number ? `-${invoice.folio_number}` : ""}
+                                                                            {" · "}{invoice.customer.legal_name}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                                {substitutionInvoices.length === 0 && (
+                                                                    <p className="invoice-cancel-error">
+                                                                        No hay otras facturas disponibles para seleccionar.
+                                                                    </p>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    </>
+                                                )}
+
+                                                {cancelError && (
+                                                    <p className="invoice-cancel-error" role="alert">
+                                                        {cancelError}
+                                                    </p>
+                                                )}
+
+                                                <div className="invoice-cancel-actions">
+                                                    <button
+                                                        type="button"
+                                                        className="invoice-cancel-secondary"
+                                                        onClick={() => {
+                                                            setCancelFormOpen(false);
+                                                            setCancelError(null);
+                                                        }}
+                                                        disabled={cancelInvoiceMutation.isPending}
+                                                    >
+                                                        Volver
+                                                    </button>
+                                                    <button
+                                                        type="submit"
+                                                        className="invoice-cancel-confirm"
+                                                        disabled={
+                                                            cancelInvoiceMutation.isPending ||
+                                                            (substitutionRequired && substitutionInvoices.length === 0)
+                                                        }
+                                                    >
+                                                        {cancelInvoiceMutation.isPending && (
+                                                            <LoaderCircle size={14} className="ai-spinner" />
+                                                        )}
+                                                        {cancelInvoiceMutation.isPending
+                                                            ? "Procesando..."
+                                                            : selectedInvoice.status.toLowerCase() === "draft"
+                                                                ? "Confirmar eliminación"
+                                                                : "Confirmar cancelación"}
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        )}
+                                    </section>
+                                )}
+
                                 <section className="invoice-drawer-section">
                                     <h3>Información general</h3>
                                     <dl className="invoice-drawer-grid">
@@ -542,6 +756,7 @@ export default function FacturapiInvoicesTable() {
                                         <ExternalLink size={15} />
                                     </a>
                                 )}
+
                             </div>
                         )}
                     </div>

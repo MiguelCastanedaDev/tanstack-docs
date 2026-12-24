@@ -773,14 +773,11 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
   color: #8fe0b8;
 }
 .invoice-status {
-  display: inline-flex;
-  border-radius: 999px;
-  background: var(--page-muted);
-  color: var(--muted);
   font-size: 10px;
   font-weight: 650;
-  padding: 5px 9px;
   text-transform: capitalize;
+  padding: 8px 14px;
+  border-radius: 999px;
 }
 .invoice-status.is-valid {
   background: var(--accent-soft);
@@ -1309,6 +1306,120 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
 .invoice-drawer-link:hover {
   background: color-mix(in srgb, var(--accent-soft) 72%, var(--accent));
   transform: translateY(-1px);
+}
+.invoice-cancel-section {
+  margin-top: 14px;
+}
+.invoice-cancel-trigger,
+.invoice-cancel-secondary,
+.invoice-cancel-confirm {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  padding: 0 11px;
+  transition: 160ms ease;
+}
+.invoice-cancel-trigger {
+  border-color: color-mix(in srgb, #b44138 35%, var(--line));
+  background: var(--surface);
+  color: #b44138;
+}
+.invoice-cancel-trigger:hover {
+  background: color-mix(in srgb, #d65b50 9%, var(--surface));
+}
+.invoice-cancel-form {
+  display: grid;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, #d65b50 28%, var(--line));
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 13px;
+}
+.invoice-cancel-form h3,
+.invoice-cancel-form p {
+  margin: 0;
+}
+.invoice-cancel-form h3 {
+  color: var(--ink-strong);
+  font-size: 12px;
+}
+.invoice-cancel-form > p {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.invoice-cancel-form label {
+  margin-top: 3px;
+  color: var(--ink-strong);
+  font-size: 10px;
+  font-weight: 600;
+}
+.invoice-cancel-form select,
+.invoice-cancel-form input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  padding: 8px 9px;
+}
+.invoice-cancel-form select:focus,
+.invoice-cancel-form input:focus {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.invoice-cancel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 4px;
+}
+.invoice-cancel-secondary {
+  background: var(--surface);
+  color: var(--muted);
+}
+.invoice-cancel-confirm {
+  border-color: #b44138;
+  background: #b44138;
+  color: #fff;
+}
+.invoice-cancel-confirm:hover:not(:disabled) {
+  border-color: #96352e;
+  background: #96352e;
+}
+.invoice-cancel-secondary:disabled,
+.invoice-cancel-confirm:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+.invoice-cancel-error {
+  margin: 0;
+  color: #b44138;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.invoice-action-feedback {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 11px;
+  padding: 9px 16px;
+}
+:root[data-theme='dark'] .invoice-cancel-trigger,
+:root[data-theme='dark'] .invoice-cancel-error {
+  color: #f09b91;
 }
 :root[data-theme='dark'] .invoice-table-state.is-error {
   color: #f09b91;
