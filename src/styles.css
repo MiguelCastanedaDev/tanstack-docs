@@ -681,6 +681,37 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
 .invoice-table-scroll {
   overflow-x: auto;
 }
+.invoice-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 12px 16px;
+}
+.invoice-pagination button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 9px;
+}
+.invoice-pagination button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+.invoice-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
 .invoice-table {
   width: 100%;
   border-collapse: collapse;

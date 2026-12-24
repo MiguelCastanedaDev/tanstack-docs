@@ -6,15 +6,13 @@ import {
     useRelatedInvoicesQueries,
 } from "../queries/invoices.queries";
 import type { InvoiceCancellationMotive } from "../queries/invoices.queries";
-import type {
-    FacturapiInvoiceDetails,
-    FacturapiInvoicesResponse,
-} from "../types/invoices.types";
+import type { FacturapiInvoiceDetails } from "../types/invoices.types";
 import {
     Building2,
     Ban,
     CalendarDays,
     Check,
+    ChevronLeft,
     ChevronRight,
     Copy,
     CreditCard,
@@ -187,6 +185,7 @@ export default function FacturapiInvoicesTable() {
     const [substitutionId, setSubstitutionId] = useState("");
     const [cancelError, setCancelError] = useState<string | null>(null);
     const [invoiceActionFeedback, setInvoiceActionFeedback] = useState<string | null>(null);
+    const [invoicePage, setInvoicePage] = useState(1);
     const cancelInvoiceMutation = useCancelInvoiceMutation();
     const [emailFeedback, setEmailFeedback] = useState<{
         invoiceId: string;
@@ -194,8 +193,11 @@ export default function FacturapiInvoicesTable() {
         message: string;
     } | null>(null);
 
-    const { data: invoices, isLoading, isError } = useInvoicesQuery()
-    const invoicesResponse = invoices as FacturapiInvoicesResponse
+    const {
+        data: invoicesResponse,
+        isLoading,
+        isError,
+    } = useInvoicesQuery(invoicePage);
 
     const {
         data: selectedInvoice,
@@ -316,18 +318,18 @@ export default function FacturapiInvoicesTable() {
     }, []);
 
 
-    if (isLoading) {
-        return (
-            <main className="invoice-table-page">
-                <div className="invoice-table-state">Cargando facturas...</div>
-            </main>
-        )
-    }
-
     if (isError) {
         return (
             <main className="invoice-table-page">
                 <div className="invoice-table-state is-error">Error al obtener las facturas</div>
+            </main>
+        )
+    }
+
+    if (isLoading || !invoicesResponse) {
+        return (
+            <main className="invoice-table-page">
+                <div className="invoice-table-state">Cargando facturas...</div>
             </main>
         )
     }
@@ -352,7 +354,14 @@ export default function FacturapiInvoicesTable() {
                             <Sparkles size={15} />
                             {aiOpen ? "Cerrar IA" : "Abrir IA"}
                         </button>
-                        <span className="invoice-table-count">{invoicesResponse.data.length}</span>
+                        <span
+                            className="invoice-table-count"
+                            title={invoicesResponse.totals_are_capped
+                                ? "El total de resultados está limitado por la API."
+                                : `${invoicesResponse.total_results} facturas`}
+                        >
+                            {invoicesResponse.total_results}{invoicesResponse.totals_are_capped ? "+" : ""}
+                        </span>
                     </div>
                 </header>
 
@@ -453,6 +462,29 @@ export default function FacturapiInvoicesTable() {
                             </tbody>
                         </table>
                     </div>
+                )}
+                {invoicesResponse.total_pages > 1 && (
+                    <nav className="invoice-pagination" aria-label="Paginación de facturas">
+                        <button
+                            type="button"
+                            onClick={() => setInvoicePage(invoicesResponse.page - 1)}
+                            disabled={invoicesResponse.page <= 1}
+                        >
+                            <ChevronLeft size={15} />
+                            Anterior
+                        </button>
+                        <span aria-live="polite">
+                            Página {invoicesResponse.page} de {invoicesResponse.total_pages}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setInvoicePage(invoicesResponse.page + 1)}
+                            disabled={invoicesResponse.page >= invoicesResponse.total_pages}
+                        >
+                            Siguiente
+                            <ChevronRight size={15} />
+                        </button>
+                    </nav>
                 )}
             </section>
 

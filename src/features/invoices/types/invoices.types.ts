@@ -65,5 +65,11 @@ export type FacturapiInvoiceDetails = {
 }
 
 export type FacturapiInvoicesResponse = {
+    page: number
+    total_pages: number
+    total_results: number
+    previous_cursor: string | null
+    next_cursor: string | null
+    totals_are_capped: boolean
     data: FacturapiInvoice[]
 }

@@ -4,7 +4,10 @@ import {
     useQuery,
     useQueryClient,
 } from "@tanstack/react-query";
-import type { FacturapiInvoiceDetails } from "../types/invoices.types";
+import type {
+    FacturapiInvoiceDetails,
+    FacturapiInvoicesResponse,
+} from "../types/invoices.types";
 
 export type InvoiceCancellationMotive = "01" | "02" | "03" | "04";
 
@@ -26,17 +29,23 @@ async function fetchInvoiceById(id: string): Promise<FacturapiInvoiceDetails> {
     return response.json() as Promise<FacturapiInvoiceDetails>;
 }
 
-export const useInvoicesQuery = () => {
+export const useInvoicesQuery = (page: number) => {
     return useQuery({
-        queryKey: ["invoices"],
+        queryKey: ["invoices", page],
         queryFn: async () => {
-            const response = await fetch("/api/invoices");
+            const query = new URLSearchParams();
+            query.set("page", String(page));
+
+            const queryString = query.toString();
+            const response = await fetch(
+                `/api/invoices${queryString ? `?${queryString}` : ""}`,
+            );
             if (!response.ok) {
                 throw new Error("Failed to fetch invoices");
             }
-            return response.json();
+            return response.json() as Promise<FacturapiInvoicesResponse>;
         },
-    })
+    });
 }
 
 export const useInvoiceByIdQuery = (id: string) => {
