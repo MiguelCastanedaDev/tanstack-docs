@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
     useCancelInvoiceMutation,
     useInvoiceByIdQuery,
@@ -27,21 +28,11 @@ import {
     X,
 } from "lucide-react"
 import { AIChat } from "@/features/ai/components/AIChat";
-import { sendFacturapiInvoiceEmail } from "@/features/invoices/server";
-
-function convertDateToLocal(dateString: string): string {
-    const date = new Date(dateString);
-    if (Number.isNaN(date.getTime())) return '-';
-
-    return new Intl.DateTimeFormat('es-MX', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-    }).format(date);
-}
+import {
+    sendFacturapiInvoiceEmail,
+    stampFacturapiDraft,
+} from "@/features/invoices/server";
+import { getInvoiceDateDisplay } from "@/features/invoices/dates";
 
 function convertStatusToLocal(status: string): string {
     switch (status) {
@@ -152,17 +143,6 @@ function parseCancellationMotive(value: string): InvoiceCancellationMotive | "" 
     }
 }
 
-function formatInvoiceDate(dateString?: string): string {
-    if (!dateString) return '-';
-    const date = new Date(dateString);
-    if (Number.isNaN(date.getTime())) return '-';
-
-    return new Intl.DateTimeFormat('es-MX', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(date);
-}
-
 function getPaymentForm(paymentForm?: string): string {
     const forms: Record<string, string> = {
         '99': 'Por definir',
@@ -185,7 +165,13 @@ export default function FacturapiInvoicesTable() {
     const [substitutionId, setSubstitutionId] = useState("");
     const [cancelError, setCancelError] = useState<string | null>(null);
     const [invoiceActionFeedback, setInvoiceActionFeedback] = useState<string | null>(null);
+    const [stampingDraft, setStampingDraft] = useState(false);
+    const [stampFeedback, setStampFeedback] = useState<{
+        kind: "success" | "error";
+        message: string;
+    } | null>(null);
     const [invoicePage, setInvoicePage] = useState(1);
+    const queryClient = useQueryClient();
     const cancelInvoiceMutation = useCancelInvoiceMutation();
     const [emailFeedback, setEmailFeedback] = useState<{
         invoiceId: string;
@@ -208,6 +194,13 @@ export default function FacturapiInvoicesTable() {
         ? getRelatedInvoiceUuids(selectedInvoice)
         : [];
     const relatedInvoiceQueries = useRelatedInvoicesQueries(relatedInvoiceUuids);
+    const selectedInvoiceDate = selectedInvoice
+        ? getInvoiceDateDisplay(
+              selectedInvoice.date,
+              selectedInvoice.created_at,
+              selectedInvoice.status,
+          )
+        : undefined;
     const substitutionInvoices = (invoicesResponse?.data ?? []).filter(
         (invoice) => Boolean(invoice.id) && invoice.id !== selectedInvoice?.id,
     );
@@ -221,6 +214,7 @@ export default function FacturapiInvoicesTable() {
         setSubstitutionId("");
         setCancelError(null);
         setInvoiceActionFeedback(null);
+        setStampFeedback(null);
     }
 
     function closeInvoice() {
@@ -281,6 +275,44 @@ export default function FacturapiInvoicesTable() {
         await navigator.clipboard.writeText(value);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1600);
+    }
+
+    async function handleStampDraft() {
+        if (
+            !selectedInvoice?.id ||
+            selectedInvoice.status.toLowerCase() !== "draft" ||
+            stampingDraft
+        ) {
+            return;
+        }
+
+        setStampingDraft(true);
+        setStampFeedback(null);
+        try {
+            await stampFacturapiDraft({
+                data: { invoiceId: selectedInvoice.id },
+            });
+            await Promise.all([
+                queryClient.invalidateQueries({ queryKey: ["invoices"] }),
+                queryClient.invalidateQueries({
+                    queryKey: ["invoice", selectedInvoice.id],
+                }),
+            ]);
+            setStampFeedback({
+                kind: "success",
+                message: "Facturapi confirmó el timbrado.",
+            });
+        } catch (error) {
+            console.error(error);
+            setStampFeedback({
+                kind: "error",
+                message: error instanceof Error
+                    ? error.message
+                    : "No se pudo timbrar el borrador.",
+            });
+        } finally {
+            setStampingDraft(false);
+        }
     }
 
     async function sendInvoiceEmail(invoiceId: string) {
@@ -414,7 +446,9 @@ export default function FacturapiInvoicesTable() {
                                             </td>
                                             <td className="invoice-customer">{invoice.customer.legal_name}</td>
                                             <td className="invoice-folio">{getInvoiceType(invoice.type)} {invoice.series}{invoice.folio_number}</td>
-                                            <td className="invoice-date">{convertDateToLocal(invoice.date)}</td>
+                                            <td className="invoice-date">
+                                                {getInvoiceDateDisplay(invoice.date, invoice.created_at, invoice.status)?.value ?? '-'}
+                                            </td>
                                             <td className="invoice-total">
                                                 {convertTotalToLocal(getInvoiceTotal(invoice))}
                                             </td>
@@ -537,6 +571,31 @@ export default function FacturapiInvoicesTable() {
                                         {convertStatusToLocal(selectedInvoice.status)}
                                     </span>
                                 </section>
+
+                                {selectedInvoice.id &&
+                                    selectedInvoice.status.toLowerCase() === "draft" && (
+                                        <section className="invoice-stamp-section">
+                                            <button
+                                                type="button"
+                                                className="invoice-stamp-trigger"
+                                                onClick={() => void handleStampDraft()}
+                                                disabled={stampingDraft}
+                                            >
+                                                {stampingDraft
+                                                    ? <LoaderCircle size={15} className="ai-spinner" />
+                                                    : <FileText size={15} />}
+                                                {stampingDraft ? "Timbrando..." : "Confirmar y timbrar borrador"}
+                                            </button>
+                                            {stampFeedback && (
+                                                <p
+                                                    className={`invoice-stamp-feedback is-${stampFeedback.kind}`}
+                                                    role={stampFeedback.kind === "error" ? "alert" : "status"}
+                                                >
+                                                    {stampFeedback.message}
+                                                </p>
+                                            )}
+                                        </section>
+                                    )}
 
                                 {selectedInvoice.id && !['canceled', 'cancelled'].includes(selectedInvoice.status.toLowerCase()) && (
                                     <section className="invoice-cancel-section">
@@ -679,7 +738,11 @@ export default function FacturapiInvoicesTable() {
                                         </div>
                                         <div>
                                             <dt><CalendarDays /> Fecha</dt>
-                                            <dd>{formatInvoiceDate(selectedInvoice.date ?? selectedInvoice.created_at)}</dd>
+                                            <dd>
+                                                {selectedInvoiceDate
+                                                    ? `${selectedInvoiceDate.label}: ${selectedInvoiceDate.value}`
+                                                    : '-'}
+                                            </dd>
                                         </div>
                                         <div>
                                             <dt><Building2 /> Emisor</dt>
@@ -714,6 +777,13 @@ export default function FacturapiInvoicesTable() {
                                         ) : relatedInvoiceUuids.map((uuid, index) => {
                                             const relatedInvoiceQuery = relatedInvoiceQueries[index];
                                             const relatedInvoice = relatedInvoiceQuery.data;
+                                            const relatedInvoiceDate = relatedInvoice
+                                                ? getInvoiceDateDisplay(
+                                                      relatedInvoice.date,
+                                                      relatedInvoice.created_at,
+                                                      relatedInvoice.status,
+                                                  )
+                                                : undefined;
                                             return (
                                                 <dl className="invoice-drawer-grid" key={uuid}>
                                                     <div>
@@ -734,7 +804,11 @@ export default function FacturapiInvoicesTable() {
                                                             </div>
                                                             <div>
                                                                 <dt>Fecha</dt>
-                                                                <dd>{formatInvoiceDate(relatedInvoice.date ?? relatedInvoice.created_at)}</dd>
+                                                                <dd>
+                                                                    {relatedInvoiceDate
+                                                                        ? `${relatedInvoiceDate.label}: ${relatedInvoiceDate.value}`
+                                                                        : '-'}
+                                                                </dd>
                                                             </div>
                                                             <div>
                                                                 <dt>Cliente</dt>

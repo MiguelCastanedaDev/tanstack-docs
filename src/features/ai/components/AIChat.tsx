@@ -6,7 +6,9 @@ import { ArrowUp, Bot, LoaderCircle, Plus, Sparkles, X } from 'lucide-react'
 import { generateAIResponse } from '@/features/ai/server'
 import {
   createFacturapiInvoice,
+  createFacturapiDraft,
   sendFacturapiInvoiceEmail,
+  stampFacturapiDraft,
   type FacturapiInvoiceBody,
 } from '@/features/invoices/server'
 import { FacturapiInvoiceResult } from '@/features/invoices/components/FacturapiInvoiceResult'
@@ -31,6 +33,7 @@ type StoredConversation = {
 
 type InvoiceContext = {
   invoiceId: string
+  uuid?: string
   customerEmail?: string
   emailSentTo?: string[]
 }
@@ -41,14 +44,20 @@ type InvoiceEmailAction = {
 }
 
 const suggestions = [
-  'Quiero crear una factura por un servicio',
-  '¿Qué datos necesito de mi cliente?',
-  'Ayúdame a preparar el body para Facturapi',
+  'Necesito crear una factura de ingreso por un servicio',
+  'Quiero generar una nota de crédito por una devolución',
+  'Necesito preparar el complemento de pago de una factura',
+  'Voy a trasladar mercancía entre dos sucursales',
+  'Necesito generar un recibo de nómina',
 ]
 
 const invoiceMarker = '<!-- FACTURAPI_CREATE_INVOICE -->'
+const draftInvoiceMarker = '<!-- FACTURAPI_CREATE_DRAFT_INVOICE -->'
+const stampDraftInvoiceMarker = '<!-- FACTURAPI_STAMP_DRAFT_INVOICE -->'
 const invoiceEmailMarker = '<!-- FACTURAPI_SEND_INVOICE_EMAIL -->'
 const historyStorageKey = 'northstar-ai-conversations-v1'
+const invoiceUuidPattern =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -79,12 +88,14 @@ function getConversationTitle(firstMessage: string) {
 }
 
 function isFacturapiInvoiceBody(value: unknown): value is FacturapiInvoiceBody {
+  if (!isRecord(value) || !isRecord(value.customer)) return false
+  if (value.type === 'P' || value.type === 'N') {
+    return Array.isArray(value.complements) && value.complements.length > 0
+  }
   return (
-    isRecord(value) &&
-    isRecord(value.customer) &&
-    Array.isArray(value.items) &&
-    value.items.length > 0 &&
-    value.items.every((item) => isRecord(item) && isRecord(item.product))
+    Array.isArray(value.items)
+    && value.items.length > 0
+    && value.items.every((item) => isRecord(item) && isRecord(item.product))
   )
 }
 
@@ -93,29 +104,34 @@ function getInvoiceContext(invoice: unknown): InvoiceContext | null {
   const customer = isRecord(invoice.customer) ? invoice.customer : undefined
   const customerEmail =
     customer && typeof customer.email === 'string' ? customer.email : undefined
+  const uuid = typeof invoice.uuid === 'string' ? invoice.uuid : undefined
 
   return {
     invoiceId: invoice.id,
+    ...(uuid ? { uuid } : {}),
     ...(customerEmail ? { customerEmail } : {}),
   }
 }
 
 function extractInvoiceBody(response: string): FacturapiInvoiceBody | null {
-  const markerIndex = response.indexOf(invoiceMarker)
+  const directIndex = response.indexOf(invoiceMarker)
+  const draftIndex = response.indexOf(draftInvoiceMarker)
+  const markerIndex = directIndex === -1 ? draftIndex : draftIndex === -1 ? directIndex : Math.min(directIndex, draftIndex)
   if (markerIndex === -1) return null
+  const marker = markerIndex === directIndex ? invoiceMarker : draftInvoiceMarker
 
   const jsonBlock = response
-    .slice(markerIndex + invoiceMarker.length)
-    .match(/```json\s*([\s\S]*?)```/i)?.[1]
+    .slice(markerIndex + marker.length)
+    .match(/```json\s*([\s\S]*?)(?:```|$)/i)?.[1]
   if (!jsonBlock) {
-    throw new Error('La IA marcó la factura para envío, pero no incluyó el body JSON.')
+    throw new Error('La IA indicó crear la factura, pero no incluyó el body JSON.')
   }
 
   let body: unknown
   try {
     body = JSON.parse(jsonBlock)
   } catch {
-    throw new Error('La IA generó un body de factura que no es JSON válido.')
+    throw new Error('La IA generó un body de factura incompleto o que no es JSON válido.')
   }
 
   if (!isFacturapiInvoiceBody(body)) {
@@ -159,6 +175,35 @@ function extractInvoiceEmailAction(response: string): InvoiceEmailAction | null 
   }
 }
 
+function extractStampDraftAction(response: string): string | null {
+  const markerIndex = response.indexOf(stampDraftInvoiceMarker)
+  if (markerIndex === -1) return null
+
+  const jsonBlock = response
+    .slice(markerIndex + stampDraftInvoiceMarker.length)
+    .match(/```json\s*([\s\S]*?)```/i)?.[1]
+  if (!jsonBlock) {
+    throw new Error('La IA marcó el timbrado, pero no incluyó el ID del borrador.')
+  }
+
+  let action: unknown
+  try {
+    action = JSON.parse(jsonBlock)
+  } catch {
+    throw new Error('La IA generó un identificador de timbrado que no es JSON válido.')
+  }
+
+  if (
+    !isRecord(action)
+    || typeof action.invoice_id !== 'string'
+    || !/^[A-Za-z0-9_-]{1,128}$/.test(action.invoice_id)
+  ) {
+    throw new Error('La IA no proporcionó un ID de borrador válido.')
+  }
+
+  return action.invoice_id
+}
+
 function hideInvoiceEmailAction(response: string): string {
   return response.replace(
     /<!-- FACTURAPI_SEND_INVOICE_EMAIL -->\s*```json\s*[\s\S]*?```/i,
@@ -166,11 +211,45 @@ function hideInvoiceEmailAction(response: string): string {
   ).replace(invoiceEmailMarker, '')
 }
 
+function hideInvoiceActionMarkers(response: string): string {
+  return response
+    .replace(
+      /<!-- FACTURAPI_CREATE_DRAFT_INVOICE -->\s*```json\s*[\s\S]*?```/i,
+      '',
+    )
+    .replace(
+      /<!-- FACTURAPI_CREATE_INVOICE -->\s*```json\s*[\s\S]*?```/i,
+      '',
+    )
+    .replace(
+      /<!-- FACTURAPI_STAMP_DRAFT_INVOICE -->\s*```json\s*[\s\S]*?```/i,
+      '',
+    )
+    .replace(draftInvoiceMarker, '')
+    .replace(invoiceMarker, '')
+    .replace(stampDraftInvoiceMarker, '')
+    .trim()
+}
+
 function getInvoiceConfirmation(result: unknown): string {
   if (isRecord(result) && typeof result.id === 'string') {
     return `**Factura de prueba creada en Facturapi.** ID: \`${result.id}\`.`
   }
   return '**Factura de prueba creada en Facturapi.**'
+}
+
+function getDraftConfirmation(result: unknown): string {
+  if (isRecord(result) && typeof result.id === 'string') {
+    return `**Borrador creado en Facturapi.** ID: \`${result.id}\`. Confirma expresamente el timbrado antes de continuar.`
+  }
+  return '**Borrador creado en Facturapi.** Confirma expresamente el timbrado antes de continuar.'
+}
+
+function getStampedConfirmation(result: unknown): string {
+  if (isRecord(result) && typeof result.id === 'string') {
+    return `**Timbrado solicitado y confirmado por Facturapi.** ID: \`${result.id}\`.`
+  }
+  return '**Timbrado confirmado por Facturapi.**'
 }
 
 export function AIChat({ embedded = false }: { embedded?: boolean }) {
@@ -307,6 +386,19 @@ export function AIChat({ embedded = false }: { embedded?: boolean }) {
       })
       .filter((invoice): invoice is InvoiceContext => invoice !== null)
       .slice(-10)
+    const invoiceUuids = [...new Set(
+      nextMessages
+        .filter((message) => message.role === 'user')
+        .flatMap((message) =>
+          [...message.content.matchAll(invoiceUuidPattern)].map(
+            (match) => match[0],
+          ),
+        ),
+    )].slice(-10)
+    const recentUserMessages = nextMessages
+      .filter((message) => message.role === 'user')
+      .slice(-10)
+      .map((message) => message.content.slice(-2000))
 
     setMessages(nextMessages)
     setPrompt('')
@@ -319,13 +411,15 @@ export function AIChat({ embedded = false }: { embedded?: boolean }) {
           ...(activeConversationId ? { conversationId: activeConversationId } : {}),
           message: submittedPrompt,
           invoices: invoiceContexts,
+          invoiceUuids,
+          recentUserMessages,
         },
       })
       setActiveConversationId(data.conversationId)
 
-      let assistantMessage = hideInvoiceEmailAction(data.response)
-        .replace(invoiceMarker, '')
-        .trim()
+      let assistantMessage = hideInvoiceActionMarkers(
+        hideInvoiceEmailAction(data.response),
+      )
       let invoiceBody: FacturapiInvoiceBody | null = null
       let invoiceResult: unknown
       let invoiceCreated = false
@@ -342,19 +436,46 @@ export function AIChat({ embedded = false }: { embedded?: boolean }) {
       if (invoiceBody) {
         setActivity('creating')
         try {
-          const result = await createFacturapiInvoice({
-            data: { body: invoiceBody },
-          })
+          const isDraft = data.response.includes(draftInvoiceMarker)
+          const result = isDraft
+            ? await createFacturapiDraft({ data: { body: invoiceBody } })
+            : await createFacturapiInvoice({ data: { body: invoiceBody } })
           await queryClient.invalidateQueries({ queryKey: ['invoices'] })
           invoiceResult = result
           invoiceCreated = true
-          assistantMessage += `\n\n${getInvoiceConfirmation(result)}`
+          assistantMessage += `\n\n${isDraft
+            ? getDraftConfirmation(result)
+            : getInvoiceConfirmation(result)}`
         } catch (error) {
           console.error(error)
           const detail = error instanceof Error ? error.message : 'Error desconocido.'
-          assistantMessage += `\n\n**No se pudo crear la factura:** ${detail}`
+          assistantMessage += `\n\n**No se pudo completar la operación de Facturapi:** ${detail}`
         }
-      } else if (!data.response.includes(invoiceMarker)) {
+      } else if (data.response.includes(stampDraftInvoiceMarker)) {
+        try {
+          const invoiceId = extractStampDraftAction(data.response)
+          if (!invoiceId) throw new Error('No se proporcionó el ID del borrador.')
+          const knownDraft = nextMessages.some((message) =>
+            message.invoice &&
+            isRecord(message.invoice) &&
+            typeof message.invoice.id === 'string' &&
+            message.invoice.id === invoiceId
+          )
+          if (!knownDraft) {
+            throw new Error('El borrador debe haber sido creado en esta conversación.')
+          }
+          setActivity('creating')
+          const result = await stampFacturapiDraft({ data: { invoiceId } })
+          await queryClient.invalidateQueries({ queryKey: ['invoices'] })
+          invoiceResult = result
+          invoiceCreated = true
+          assistantMessage += `\n\n${getStampedConfirmation(result)}`
+        } catch (error) {
+          console.error(error)
+          const detail = error instanceof Error ? error.message : 'Error desconocido.'
+          assistantMessage += `\n\n**No se pudo timbrar el borrador:** ${detail}`
+        }
+      } else if (!data.response.includes(invoiceMarker) && !data.response.includes(draftInvoiceMarker)) {
         let emailAction: InvoiceEmailAction | null = null
         try {
           emailAction = extractInvoiceEmailAction(data.response)
@@ -553,6 +674,24 @@ export function AIChat({ embedded = false }: { embedded?: boolean }) {
           </section>
         )}
 
+        {!hasError && (
+          <div className="ai-suggestions" aria-label="Sugerencias de comprobantes">
+            <span>¿Qué comprobante necesitas?</span>
+            <div>
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => setPrompt(suggestion)}
+                  disabled={loading || !historyReady}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <form className="ai-composer" onSubmit={handleSubmit}>
           <label className="ai-sr-only" htmlFor={embedded ? 'ai-embedded-prompt' : 'ai-prompt'}>Escribe tu mensaje</label>
           <textarea
@@ -588,23 +727,6 @@ export function AIChat({ embedded = false }: { embedded?: boolean }) {
 
         {hasError && (
           <p className="ai-error" role="alert">No se pudo enviar el mensaje. Inténtalo de nuevo.</p>
-        )}
-
-        {messages.length === 0 && !hasError && (
-          <div className="ai-suggestions">
-            <span>Prueba con una pregunta</span>
-            <div>
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => setPrompt(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          </div>
         )}
 
         {!embedded && <p className="ai-disclaimer">Las respuestas de IA pueden contener errores. Verifica la información importante.</p>}

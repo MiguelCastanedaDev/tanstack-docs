@@ -538,6 +538,7 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
 .ai-suggestions > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 11px; }
 .ai-suggestions button { border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; font-size: 11px; padding: 9px 13px; transition: border-color .16s, background .16s, color .16s; }
 .ai-suggestions button:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
+.ai-suggestions button:disabled { cursor: not-allowed; opacity: .55; }
 .ai-response:empty { display: none; }
 .ai-response-state { display: flex; align-items: center; gap: 9px; margin-top: 22px; color: var(--muted); font-size: 12px; }
 .ai-spinner { animation: ai-spin .9s linear infinite; }
@@ -808,16 +809,22 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
   font-weight: 650;
   text-transform: capitalize;
   padding: 8px 14px;
-  border-radius: 999px;
 }
 .invoice-status.is-valid {
   background: var(--accent-soft);
   color: var(--accent-strong);
+  border-radius: 999px;
+}
+.invoice-status.is-draft {
+  background: var(--page-muted);
+  color: var(--muted);
+  border-radius: 999px;
 }
 .invoice-status.is-cancelled,
 .invoice-status.is-canceled {
   background: color-mix(in srgb, #d65b50 10%, var(--surface));
   color: #b44138;
+  border-radius: 999px;
 }
 :root[data-theme='dark'] .invoice-status.is-cancelled,
 :root[data-theme='dark'] .invoice-status.is-canceled {
@@ -1030,10 +1037,24 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
   padding: 2px 3px 4px;
 }
 .ai-chat-panel-embedded .ai-suggestions {
-  margin-top: 16px;
+  margin: 0 0 14px;
 }
 .ai-chat-panel-embedded .ai-suggestions > div {
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: 1fr;
+  justify-content: stretch;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 8px;
+  padding-right: 2px;
+  text-align: left;
+}
+.ai-chat-panel-embedded .ai-suggestions button {
+  width: 100%;
+  border-radius: 9px;
+  padding: 8px 10px;
+  text-align: left;
 }
 .ai-chat-embedded .ai-composer textarea {
   min-height: 72px;
@@ -1341,6 +1362,44 @@ kbd { border: 1px solid var(--line-strong); border-radius: 4px; background: var(
 .invoice-cancel-section {
   margin-top: 14px;
 }
+.invoice-stamp-section {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin-top: 14px;
+}
+.invoice-stamp-trigger {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  padding: 0 12px;
+  transition: 160ms ease;
+}
+.invoice-stamp-trigger:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+.invoice-stamp-trigger:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+.invoice-stamp-feedback {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.invoice-stamp-feedback.is-success { color: var(--accent-strong); }
+.invoice-stamp-feedback.is-error { color: #b44138; }
 .invoice-cancel-trigger,
 .invoice-cancel-secondary,
 .invoice-cancel-confirm {

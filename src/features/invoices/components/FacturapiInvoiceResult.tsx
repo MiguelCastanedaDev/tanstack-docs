@@ -1,6 +1,10 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Download, ExternalLink, FileText, LoaderCircle, Mail } from 'lucide-react'
-import { sendFacturapiInvoiceEmail } from '@/features/invoices/server'
+import {
+  sendFacturapiInvoiceEmail,
+  stampFacturapiDraft,
+} from '@/features/invoices/server'
+import { getInvoiceDateDisplay } from '@/features/invoices/dates'
 
 type JsonRecord = Record<string, unknown>
 
@@ -71,7 +75,11 @@ export function FacturapiInvoiceResult({ invoice }: { invoice: unknown }) {
   const folio = [getText(data, 'series'), getDisplayText(data, 'folio_number', 'number')]
     .filter(Boolean)
     .join(' ')
-  const invoiceDate = getDisplayText(data, 'created_at', 'date')
+  const invoiceDate = getInvoiceDateDisplay(
+    data.date,
+    data.created_at,
+    status,
+  )
   const items = Array.isArray(data.items)
     ? data.items.filter(isRecord)
     : []
@@ -88,6 +96,11 @@ export function FacturapiInvoiceResult({ invoice }: { invoice: unknown }) {
   } | null>(null)
   const [emailResponse, setEmailResponse] = useState<unknown>()
   const [hasEmailResponse, setHasEmailResponse] = useState(false)
+  const [stamping, setStamping] = useState(false)
+  const [stampFeedback, setStampFeedback] = useState<{
+    kind: 'success' | 'error'
+    message: string
+  } | null>(null)
 
   async function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -120,6 +133,29 @@ export function FacturapiInvoiceResult({ invoice }: { invoice: unknown }) {
     }
   }
 
+  async function handleStampDraft() {
+    if (!id || status !== 'draft' || stamping) return
+
+    setStamping(true)
+    setStampFeedback(null)
+    try {
+      await stampFacturapiDraft({ data: { invoiceId: id } })
+      setStampFeedback({
+        kind: 'success',
+        message: 'Facturapi confirmó el timbrado del borrador.',
+      })
+    } catch (error) {
+      setStampFeedback({
+        kind: 'error',
+        message: error instanceof Error
+          ? error.message
+          : 'No se pudo timbrar el borrador.',
+      })
+    } finally {
+      setStamping(false)
+    }
+  }
+
   return (
     <section className="invoice-result" aria-label="Factura generada">
       <header className="invoice-result-header">
@@ -134,7 +170,7 @@ export function FacturapiInvoiceResult({ invoice }: { invoice: unknown }) {
         {id && <div><dt>ID</dt><dd>{id}</dd></div>}
         {uuid && <div><dt>UUID</dt><dd>{uuid}</dd></div>}
         {folio && <div><dt>Folio</dt><dd>{folio}</dd></div>}
-        {invoiceDate && <div><dt>Fecha</dt><dd>{invoiceDate}</dd></div>}
+        {invoiceDate && <div><dt>{invoiceDate.label}</dt><dd>{invoiceDate.value}</dd></div>}
         {getText(data, 'payment_method') && (
           <div><dt>Método de pago</dt><dd>{getText(data, 'payment_method')}</dd></div>
         )}
@@ -186,6 +222,29 @@ export function FacturapiInvoiceResult({ invoice }: { invoice: unknown }) {
         <InvoiceLink href={invoiceUrl}>Abrir factura</InvoiceLink>
         <InvoiceLink href={verificationUrl}>Verificar CFDI</InvoiceLink>
       </div>
+
+      {id && status === 'draft' && (
+        <div className="invoice-draft-actions">
+          <button
+            type="button"
+            onClick={() => void handleStampDraft()}
+            disabled={stamping}
+          >
+            {stamping
+              ? <LoaderCircle size={15} className="ai-spinner" />
+              : <FileText size={15} />}
+            {stamping ? 'Timbrando...' : 'Confirmar y timbrar borrador'}
+          </button>
+          {stampFeedback && (
+            <p
+              className={`invoice-draft-feedback is-${stampFeedback.kind}`}
+              role={stampFeedback.kind === 'error' ? 'alert' : 'status'}
+            >
+              {stampFeedback.message}
+            </p>
+          )}
+        </div>
+      )}
 
       {id && (
         <form className="invoice-email-form" onSubmit={handleEmailSubmit}>

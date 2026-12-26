@@ -7,6 +7,7 @@ type FacturapiInvoice = {
     series?: string
     folio_number?: string | number
     date: string
+    created_at?: string
     total: number
     status: string
     payment_method?: string

@@ -1,93 +1,33 @@
 import { createServerFn } from '@tanstack/react-start'
-import { env } from 'cloudflare:workers'
+import {
+  isRecord,
+  validateFacturapiInvoiceBody,
+  type FacturapiInvoiceBody,
+} from './cfdi'
+import {
+  getFacturapiHeaders,
+  readFacturapiResponse,
+} from './facturapi.server'
 
-type JsonObject = Record<string, unknown>
-
-export type FacturapiInvoiceBody = JsonObject & {
-  customer: JsonObject
-  items: Array<JsonObject & { product: JsonObject }>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function containsPlaceholderString(value: unknown): boolean {
-  if (typeof value === 'string') {
-    return value.trim().toLowerCase() === 'string'
-  }
-  if (Array.isArray(value)) {
-    return value.some(containsPlaceholderString)
-  }
-  if (isRecord(value)) {
-    return Object.values(value).some(containsPlaceholderString)
-  }
-  return false
-}
-
-function getFacturapiHeaders(): HeadersInit {
-  const apiKey = env.FACTURAPI_SECRET_KEY
-  if (!apiKey) {
-    throw new Error('Falta configurar el secreto FACTURAPI_SECRET_KEY.')
-  }
-  if (!apiKey.startsWith('sk_test_')) {
-    throw new Error(
-      'Las acciones de Facturapi están limitadas a claves de prueba (sk_test_) mientras no haya autenticación.',
-    )
-  }
-
-  return {
-    Authorization: `Bearer ${apiKey}`,
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  }
-}
-
-async function readFacturapiResponse(response: Response): Promise<unknown> {
-  const responseBody = await response.text()
-  if (!response.ok) {
-    const details = responseBody.trim()
-    throw new Error(
-      `Facturapi rechazó la solicitud (HTTP ${response.status})${
-        details ? `: ${details.slice(0, 1000)}` : ''
-      }`,
-    )
-  }
-
-  if (!responseBody.trim()) {
-    return { success: true, status: response.status }
-  }
-
-  try {
-    return JSON.parse(responseBody) as unknown
-  } catch {
-    throw new Error('Facturapi devolvió una respuesta JSON no válida.')
-  }
-}
+export type { FacturapiInvoiceBody } from './cfdi'
 
 export const createFacturapiInvoice = createServerFn({
   method: 'POST',
 })
   .validator((data: { body: FacturapiInvoiceBody }) => {
-    const serializedBody = JSON.stringify(data?.body)
-
-    if (
-      !data ||
-      !isRecord(data.body) ||
-      !isRecord(data.body.customer) ||
-      !Array.isArray(data.body.items) ||
-      data.body.items.length === 0 ||
-      !data.body.items.every(
-        (item) => isRecord(item) && isRecord(item.product),
-      ) ||
-      containsPlaceholderString(data.body) ||
-      !serializedBody ||
-      serializedBody.length > 100_000
-    ) {
+    if (!data) throw new Error('Faltan datos para crear la factura.')
+    const body = validateFacturapiInvoiceBody(data.body)
+    const serializedBody = JSON.stringify(body)
+    if (!serializedBody || serializedBody.length > 100_000) {
       throw new Error('El body de la factura no tiene un formato válido.')
     }
-
-    return data
+    if (!body.idempotency_key) {
+      body.idempotency_key =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : Date.now().toString(36)
+    }
+    return { body: { ...body, status: 'pending' as const } }
   })
   .handler(async ({ data }) => {
     const response = await fetch('https://www.facturapi.io/v2/invoices', {
@@ -97,6 +37,79 @@ export const createFacturapiInvoice = createServerFn({
     })
 
     return readFacturapiResponse(response)
+  })
+
+export const createFacturapiDraft = createServerFn({
+  method: 'POST',
+})
+  .validator((data: { body: FacturapiInvoiceBody }) => {
+    if (!data) throw new Error('Faltan datos para crear el borrador.')
+    const body = validateFacturapiInvoiceBody(data.body)
+    const serializedBody = JSON.stringify(body)
+    if (!serializedBody || serializedBody.length > 100_000) {
+      throw new Error('El body del borrador no tiene un formato válido.')
+    }
+    if (!body.idempotency_key) {
+      const idempotencyKey =
+        `${typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? crypto.randomUUID()
+          : Date.now().toString(36)}`
+      body.idempotency_key = idempotencyKey
+    }
+    return { body: { ...body, status: 'draft' as const } }
+  })
+  .handler(async ({ data }) => {
+    const response = await fetch('https://www.facturapi.io/v2/invoices', {
+      method: 'POST',
+      headers: getFacturapiHeaders(),
+      body: JSON.stringify(data.body),
+    })
+
+    return readFacturapiResponse(response)
+  })
+
+export const stampFacturapiDraft = createServerFn({
+  method: 'POST',
+})
+  .validator((data: { invoiceId: string }) => {
+    if (
+      !data ||
+      typeof data.invoiceId !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(data.invoiceId.trim())
+    ) {
+      throw new Error('El ID del borrador no es válido.')
+    }
+    return { invoiceId: data.invoiceId.trim() }
+  })
+  .handler(async ({ data }) => {
+    const invoiceResponse = await fetch(
+      `https://www.facturapi.io/v2/invoices/${encodeURIComponent(data.invoiceId)}`,
+      { headers: getFacturapiHeaders() },
+    )
+    const invoice = await readFacturapiResponse(invoiceResponse)
+
+    if (!isRecord(invoice)) {
+      throw new Error('Facturapi no devolvió los datos del documento.')
+    }
+
+    if (invoice.status !== 'draft') {
+      throw new Error(
+        `Solo se puede timbrar un borrador. Estado actual: ${
+          typeof invoice.status === 'string' ? invoice.status : 'desconocido'
+        }.`,
+      )
+    }
+
+    // Facturapi is authoritative about stamp readiness; its endpoint returns
+    // the specific validation error when the draft is incomplete.
+    const stampResponse = await fetch(
+      `https://www.facturapi.io/v2/invoices/${encodeURIComponent(data.invoiceId)}/stamp?async=false`,
+      {
+        method: 'POST',
+        headers: getFacturapiHeaders(),
+      },
+    )
+    return readFacturapiResponse(stampResponse)
   })
 
 export const sendFacturapiInvoiceEmail = createServerFn({
